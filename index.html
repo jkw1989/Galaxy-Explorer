@@ -1,0 +1,1232 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Traveling to our next closest star: Proxima Centauri</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter, Space Grotesk, JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Space Grotesk', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            void: '#05070d',
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #05070d;
+      color: #f8fafc;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    /* Glassmorphic HUD panels */
+    .hud-glass {
+      background: rgba(8, 12, 24, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.65);
+    }
+
+    /* Tabular numbers to prevent jitter during 60fps updates */
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Custom Linear Scrubber (transparent native thumb so our SVG spaceship acts as the thumb) */
+    input[type="range"].linear-scrubber {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 9999px;
+      background: rgba(30, 41, 59, 0.9);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"].linear-scrubber::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: transparent;
+      border: none;
+      cursor: grab;
+    }
+
+    input[type="range"].linear-scrubber::-webkit-slider-thumb:active {
+      cursor: grabbing;
+    }
+
+    input[type="range"].linear-scrubber::-moz-range-thumb {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: transparent;
+      border: none;
+      cursor: grab;
+    }
+
+    /* Hide scrollbar for milestone pills on small screens */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    #space-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+    #space-canvas:active {
+      cursor: grabbing;
+    }
+  </style>
+</head>
+<body class="relative w-full h-full overflow-hidden">
+
+  <!-- Full-Viewport Virtualized HTML5 Canvas -->
+  <canvas id="space-canvas"></canvas>
+
+  <!-- ===================================================================== -->
+  <!-- TOP TELEMETRY HUD                                                     -->
+  <!-- ===================================================================== -->
+  <header class="fixed top-3 left-3 right-3 z-20 pointer-events-none flex flex-col gap-2">
+    <!-- Title & Right-Aligned Zoom Controls (Outside the KPI Box) -->
+    <div class="pointer-events-auto max-w-7xl w-full mx-auto px-1 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 flex-wrap">
+        <h1 class="font-display text-sm sm:text-base md:text-lg font-bold tracking-tight text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]">
+          Traveling to our next closest star: <span class="text-slate-300">Proxima Centauri</span>
+        </h1>
+        <span id="void-indicator" class="hidden items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-400/35 text-indigo-300 font-mono text-[10px] sm:text-xs tracking-wide">
+          <span class="w-1.5 h-1.5 rounded-full bg-indigo-400"></span>
+          DEEP INTERSTELLAR VOID
+        </span>
+      </div>
+
+      <!-- Linear Zoom Selector (Right-Aligned) -->
+      <div class="flex items-center justify-end gap-1.5 flex-wrap ml-auto" role="group" aria-label="Linear Zoom Levels">
+        <button
+          id="zoom-20"
+          onclick="setZoomMode('closeup')"
+          class="zoom-btn px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-medium transition-all cursor-pointer"
+          title="20 pixels per AU (Total track: 5.38 million px)"
+        >20 px/AU</button>
+        <button
+          id="zoom-10"
+          onclick="setZoomMode('solar')"
+          class="zoom-btn px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-medium transition-all cursor-pointer"
+          title="10 pixels per AU (Total track: 2.69 million px)"
+        >10 px/AU</button>
+        <button
+          id="zoom-1"
+          onclick="setZoomMode('medium')"
+          class="zoom-btn px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-medium transition-all cursor-pointer"
+          title="1 pixel per AU (Total track: 268,770 px)"
+        >1 px/AU</button>
+        <button
+          id="zoom-005"
+          onclick="setZoomMode('interstellar')"
+          class="zoom-btn px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-medium transition-all cursor-pointer"
+          title="0.05 pixels per AU (Total track: 13,438 px)"
+        >0.05 px/AU</button>
+        <button
+          id="zoom-fit"
+          onclick="setZoomMode('fit')"
+          class="zoom-btn px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-medium transition-all cursor-pointer"
+          title="Fit all 4.24 light-years linearly on screen"
+        >Fit All 4.24 ly</button>
+      </div>
+    </div>
+
+    <!-- KPIs Container (Grouped into Distance & Light) -->
+    <div class="hud-glass rounded-2xl px-3.5 py-2.5 sm:px-5 sm:py-3 pointer-events-auto max-w-7xl w-full mx-auto">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-3.5 items-stretch text-left">
+        <!-- Distance Group: AU, Kilometers, % Complete -->
+        <div class="flex flex-col justify-center px-3 py-2 rounded-xl bg-slate-800/40 border border-slate-700/60">
+          <div class="text-[9px] font-semibold uppercase tracking-widest text-slate-400 mb-1.5">Distance</div>
+          <div class="grid grid-cols-3 gap-2 sm:gap-3 items-center">
+            <div class="min-w-0">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">AU</div>
+              <div id="hud-au" class="font-mono tabular-nums text-sm sm:text-base font-bold text-cyan-300 truncate">0.00 AU</div>
+            </div>
+            <div class="min-w-0 border-l border-slate-700/60 pl-2.5">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Kilometers</div>
+              <div id="hud-km" class="font-mono tabular-nums text-sm sm:text-base font-bold text-slate-100 truncate">0.0 M km</div>
+            </div>
+            <div class="min-w-0 border-l border-slate-700/60 pl-2.5">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">% Complete</div>
+              <div id="hud-pct" class="font-mono tabular-nums text-sm sm:text-base font-bold text-rose-400 truncate">0.0000%</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Light Group: Light-Years, Light-Days, Light Takes -->
+        <div class="flex flex-col justify-center px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-400/25">
+          <div class="text-[9px] font-semibold uppercase tracking-widest text-amber-300/75 mb-1.5">Light</div>
+          <div class="grid grid-cols-3 gap-2 sm:gap-3 items-center">
+            <div class="min-w-0">
+              <div class="text-[10px] uppercase tracking-wider text-amber-300/80">Years</div>
+              <div id="hud-ly" class="font-mono tabular-nums text-sm sm:text-base font-bold text-amber-300 truncate">0.00000 ly</div>
+            </div>
+            <div class="min-w-0 border-l border-amber-400/25 pl-2.5">
+              <div class="text-[10px] uppercase tracking-wider text-amber-300/80">Days</div>
+              <div id="hud-ld" class="font-mono tabular-nums text-sm sm:text-base font-bold text-amber-200 truncate">0.000 ld</div>
+            </div>
+            <div class="min-w-0 border-l border-amber-400/25 pl-2.5">
+              <div class="text-[10px] uppercase tracking-wider text-amber-300/80">Takes</div>
+              <div id="hud-light-time" class="font-mono tabular-nums text-sm sm:text-base font-bold text-amber-100 truncate">0.0 sec</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- BOTTOM DOCK: AUTOPILOT, QUICK-JUMP PILLS & LINEAR SCRUBBER            -->
+  <!-- ===================================================================== -->
+  <footer class="fixed bottom-3 left-3 right-3 z-20 pointer-events-none">
+    <div id="bottom-dock-card" class="relative hud-glass rounded-2xl px-3.5 py-2.5 sm:px-5 sm:py-3 pointer-events-auto max-w-7xl w-full mx-auto space-y-2.5">
+      <!-- Dynamic SVG Connecting Lines from Quick-Jump Buttons to Minimap -->
+      <svg id="minimap-links-svg" class="pointer-events-none absolute inset-0 w-full h-full z-0 overflow-visible" aria-hidden="true"></svg>
+
+      <!-- Row 1: Autopilot Speed Controls & Quick-Jump Milestone Pills -->
+      <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+        <!-- Autopilot Controls -->
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <button
+            id="btn-play"
+            onclick="toggleAutopilot()"
+            class="px-3 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/50 text-cyan-200 font-semibold text-xs transition-all cursor-pointer flex items-center gap-1.5"
+          >
+            <span id="play-icon">▶</span>
+            <span id="play-label">Cruise</span>
+          </button>
+
+          <div class="h-4 w-px bg-slate-800 mx-0.5 hidden sm:block"></div>
+
+          <button id="spd-1" onclick="setSpeedPreset(1)" class="spd-btn px-2 py-1.5 rounded-lg text-[11px] font-mono transition-all cursor-pointer" title="Real-Time Speed of Light (1 AU every 8.3 min)">1c (Real)</button>
+          <button id="spd-1000" onclick="setSpeedPreset(1000)" class="spd-btn px-2 py-1.5 rounded-lg text-[11px] font-mono transition-all cursor-pointer">1,000c</button>
+          <button id="spd-100000" onclick="setSpeedPreset(100000)" class="spd-btn px-2 py-1.5 rounded-lg text-[11px] font-mono transition-all cursor-pointer">100,000c</button>
+          <button id="spd-1000000" onclick="setSpeedPreset(1000000)" class="spd-btn px-2 py-1.5 rounded-lg text-[11px] font-mono transition-all cursor-pointer">1,000,000c</button>
+        </div>
+
+        <!-- Quick-Jump Milestone Pills -->
+        <div id="jump-pills-row" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 lg:pb-0">
+          <button data-jump-au="0.5" data-link-color="#fbbf24" onclick="jumpToAU(0.5)" class="jump-pill shrink-0 px-2.5 py-1 rounded-full bg-slate-900/90 hover:bg-cyan-500/20 border border-slate-700 hover:border-cyan-400/50 text-[11px] text-slate-200 transition-all cursor-pointer">☀️ Sun & Earth</button>
+          <button data-jump-au="30" data-link-color="#60a5fa" onclick="jumpToAU(30)" class="jump-pill shrink-0 px-2.5 py-1 rounded-full bg-slate-900/90 hover:bg-cyan-500/20 border border-slate-700 hover:border-cyan-400/50 text-[11px] text-slate-200 transition-all cursor-pointer">🔵 Neptune</button>
+          <button data-jump-au="168" data-link-color="#f59e0b" onclick="jumpToAU(168)" class="jump-pill shrink-0 px-2.5 py-1 rounded-full bg-slate-900/90 hover:bg-amber-500/20 border border-slate-700 hover:border-amber-400/50 text-[11px] text-amber-200 transition-all cursor-pointer">🛰️ Voyager 1</button>
+          <button data-jump-au="2000" data-link-color="#818cf8" onclick="jumpToAU(2000)" class="jump-pill shrink-0 px-2.5 py-1 rounded-full bg-slate-900/90 hover:bg-cyan-500/20 border border-slate-700 hover:border-cyan-400/50 text-[11px] text-slate-200 transition-all cursor-pointer">☄️ Oort Cloud</button>
+          <button data-jump-au="63241" data-link-color="#fde047" onclick="jumpToAU(63241)" class="jump-pill shrink-0 px-2.5 py-1 rounded-full bg-slate-900/90 hover:bg-cyan-500/20 border border-slate-700 hover:border-cyan-400/50 text-[11px] text-slate-200 transition-all cursor-pointer">✨ 1 Light-Year</button>
+          <button data-jump-au="134385" data-link-color="#22d3ee" onclick="jumpToAU(134385)" class="jump-pill shrink-0 px-2.5 py-1 rounded-full bg-slate-900/90 hover:bg-cyan-500/20 border border-slate-700 hover:border-cyan-400/50 text-[11px] text-slate-200 transition-all cursor-pointer">🌌 Halfway</button>
+          <button data-jump-au="268770" data-link-color="#fb7185" onclick="jumpToAU(268770)" class="jump-pill shrink-0 px-2.5 py-1 rounded-full bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/50 text-[11px] text-rose-200 font-medium transition-all cursor-pointer">🔴 Proxima Centauri</button>
+        </div>
+      </div>
+
+      <!-- Row 2: 100% True Linear Scrubber -->
+      <div class="relative z-10 pt-3.5">
+        <div class="flex justify-between text-[10px] font-mono text-slate-400 mb-1">
+          <span class="text-cyan-300">0% — Sun, Neptune & Voyager 1 (0.00%–0.06%)</span>
+          <span class="text-rose-400">100% — Proxima Centauri (4.2465 ly)</span>
+        </div>
+        <div id="scrubber-track-wrap" class="relative flex items-center">
+          <!-- Miniature SVG Spaceship Thumb -->
+          <div id="scrubber-ship" class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 pointer-events-none z-20 transition-transform duration-75" style="left: 0%;">
+            <svg width="24" height="16" viewBox="0 0 28 18" fill="none" xmlns="http://www.w3.org/2000/svg" class="drop-shadow-[0_0_6px_rgba(34,211,238,0.85)]">
+              <path d="M2 9L7 6.5V11.5L2 9Z" fill="#38bdf8" opacity="0.85"/>
+              <path d="M6 3L14 7H9L6 3Z" fill="#94a3b8"/>
+              <path d="M6 15L14 11H9L6 15Z" fill="#94a3b8"/>
+              <path d="M7 6.5L18 6.2C22 6.2 26 7.8 27 9C26 10.2 22 11.8 18 11.8L7 11.5V6.5Z" fill="#e2e8f0" stroke="#64748b" stroke-width="0.8"/>
+              <ellipse cx="18.5" cy="9" rx="3.2" ry="1.4" fill="#22d3ee"/>
+            </svg>
+          </div>
+
+          <input
+            id="linear-scrubber"
+            type="range"
+            min="0"
+            max="268770"
+            step="0.5"
+            value="0"
+            class="linear-scrubber"
+            aria-label="100% Linear Distance Scrubber from 0 to 268,770 AU"
+          />
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ======================================================================= -->
+  <!-- JAVASCRIPT ENGINE: 60FPS VIRTUALIZED LINEAR CANVAS                      -->
+  <!-- ======================================================================= -->
+  <script>
+    // =========================================================================
+    // 1. EXACT PHYSICAL CONSTANTS (100% LINEAR)
+    // =========================================================================
+    const TOTAL_AU = 268770;                // 4.2465 light-years in AU
+    const TOTAL_LY = 4.2465;                // Proxima Centauri distance in light-years
+    const AU_PER_LY = TOTAL_AU / TOTAL_LY;  // ~63,292 AU/ly
+    const KM_PER_AU = 149597870.7;          // 1 AU in km
+    const LIGHT_SEC_PER_AU = 499.004784;    // 8.3167 minutes per AU
+    const LIGHT_AU_PER_SEC = 1 / LIGHT_SEC_PER_AU;
+    const VOYAGER_AU_PER_YEAR = 3.57;       // ~17 km/s (~3.57 AU/year)
+
+    // =========================================================================
+    // 2. CELESTIAL BODIES & PERSPECTIVE COMMENTARY MILESTONES
+    // =========================================================================
+    const CELESTIAL_OBJECTS = [
+      { au: 0,      name: 'The Sun',           sub: '0 AU',                 color: '#fbbf24', glow: 'rgba(251,191,36,0.75)', r: 16,  tier: 1 },
+      { au: 0.39,   name: 'Mercury',           sub: '0.39 AU',              color: '#a8a29e', glow: 'rgba(168,162,158,0.6)', r: 2.2, tier: 3 },
+      { au: 0.72,   name: 'Venus',             sub: '0.72 AU',              color: '#fde68a', glow: 'rgba(253,230,138,0.7)', r: 3.5, tier: 2 },
+      { au: 1,      name: 'Earth',             sub: '1 AU',                 color: '#38bdf8', glow: 'rgba(56,189,248,0.8)',  r: 4,   tier: 2 },
+      { au: 1.52,   name: 'Mars',              sub: '1.52 AU',              color: '#f97316', glow: 'rgba(249,115,22,0.7)',  r: 3,   tier: 3 },
+      { au: 5.2,    name: 'Jupiter',           sub: '5.2 AU',               color: '#fdba74', glow: 'rgba(253,186,116,0.6)', r: 7,   tier: 2 },
+      { au: 9.5,    name: 'Saturn',            sub: '9.5 AU',               color: '#fde047', glow: 'rgba(253,224,71,0.6)',  r: 6,   tier: 3, hasRings: true },
+      { au: 19.2,   name: 'Uranus',            sub: '19.2 AU',              color: '#67e8f9', glow: 'rgba(103,232,249,0.7)', r: 5.2, tier: 2, hasTiltedRing: true },
+      { au: 30,     name: 'Neptune',           sub: '30 AU',                color: '#60a5fa', glow: 'rgba(96,165,250,0.8)',  r: 5,   tier: 1 },
+      { au: 39.5,   name: 'Pluto / Kuiper',    sub: '39.5 AU',              color: '#cbd5e1', glow: 'rgba(203,213,225,0.5)', r: 3,   tier: 2 },
+      { au: 120,    name: 'Heliopause',        sub: '120 AU',               color: '#22d3ee', glow: 'rgba(34,211,238,0.45)', r: 0,   tier: 2, isBoundary: true },
+      { au: 168,    name: 'Voyager 1',         sub: '168 AU (0.0625%)',     color: '#fbbf24', glow: 'rgba(251,191,36,0.9)',  r: 5,   tier: 1, isProbe: true },
+      { au: 2000,   name: 'Inner Oort Cloud',  sub: '2,000 AU (0.74%)',     color: '#818cf8', glow: 'rgba(129,140,248,0.5)', r: 0,   tier: 1, isBoundary: true },
+      { au: 50000,  name: 'Outer Oort Cloud',  sub: '50,000 AU (18.6%)',    color: '#a78bfa', glow: 'rgba(167,139,250,0.5)', r: 0,   tier: 1, isBoundary: true },
+      { au: 63241,  name: '1 Light-Year',      sub: '63,241 AU (23.5%)',    color: '#fbbf24', glow: 'rgba(251,191,36,0.6)',  r: 0,   tier: 1, isBoundary: true },
+      { au: 134385, name: 'Halfway Point',     sub: '134,385 AU (50.0%)',   color: '#22d3ee', glow: 'rgba(34,211,238,0.6)',  r: 0,   tier: 1, isBoundary: true },
+      { au: 268770, name: 'Proxima Centauri',  sub: '268,770 AU (4.24 ly)', color: '#fb7185', glow: 'rgba(251,113,133,0.9)', r: 12,  tier: 1, isProxima: true },
+    ];
+
+    const PERSPECTIVE_NOTES = [
+      {
+        au: 500,
+        title: 'Beyond Human Reach',
+        text: 'At 500 AU, we are already 3x farther than Voyager 1 has traveled in nearly 50 years—yet we are only 0.18% of the way to Proxima Centauri.',
+      },
+      {
+        au: 5000,
+        title: 'Deep Inside the Oort Cloud',
+        text: '5,000 AU from the Sun. Sunlight here is 25 million times dimmer than on Earth. Almost nothing exists here except sparse, frozen comets.',
+      },
+      {
+        au: 25000,
+        title: 'The Vast Interstellar Void',
+        text: '25,000 AU. Even at 10 pixels per AU, you have scrolled 250,000 pixels of near-total emptiness—and you are still under 10% of the journey.',
+      },
+      {
+        au: 63241,
+        title: '1.00 Light-Year Mark',
+        text: 'A beam of light takes an entire Earth year to reach this point. Three more light-years of empty space still lie ahead.',
+      },
+      {
+        au: 134385,
+        title: 'Halfway to Another Star',
+        text: '50.0% complete (2.12 light-years). You are equally distant from our Sun and Proxima Centauri—truly adrift in interstellar space.',
+      },
+      {
+        au: 200000,
+        title: 'Approaching the Alpha Centauri System',
+        text: '200,000 AU (74.4%). Proxima Centauri is still over 1 light-year away—more than 400 times farther than Voyager 1 has ever flown.',
+      },
+    ];
+
+    // =========================================================================
+    // 3. STATE & CAMERA
+    // =========================================================================
+    const canvas = document.getElementById('space-canvas');
+    const ctx = canvas.getContext('2d');
+
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    let zoomMode = 'solar';      // 'closeup' | 'solar' | 'medium' | 'interstellar' | 'fit'
+    let pxPerAU = 10;            // Exact linear scale: pixels per AU
+    let shipAU = 0;              // Current spaceship AU position [0, TOTAL_AU]
+    let cameraAU = 0;            // Current AU at the center of the viewport
+    let velocityAU = 0;          // Smooth inertia velocity (AU/frame)
+    let targetAU = null;         // Smooth jump destination
+    let shipFacing = 1;          // 1 = facing right (toward Proxima), -1 = facing left (toward Sun)
+
+    // Autopilot state
+    let isPlaying = false;
+    let speedMultiplier = 100000; // Default to 100,000c so cruising feels responsive
+
+    // Interaction state
+    let isDragging = false;
+    let lastPointerX = 0;
+    let keysDown = { ArrowLeft: false, ArrowRight: false };
+
+    // Parallax Starfield
+    let bgStars = [];
+    function initStars() {
+      bgStars = [];
+      const count = 240;
+      for (let i = 0; i < count; i++) {
+        bgStars.push({
+          x: Math.random() * 4000,
+          y: Math.random(),
+          r: Math.random() * 1.4 + 0.3,
+          depth: Math.random() * 0.25 + 0.03,
+          alpha: Math.random() * 0.65 + 0.2,
+          color: Math.random() > 0.88 ? '#bae6fd' : Math.random() > 0.92 ? '#fde68a' : '#ffffff',
+        });
+      }
+    }
+
+    // =========================================================================
+    // 4. RESIZE & ZOOM MODES
+    // =========================================================================
+    function resizeCanvas() {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      if (zoomMode === 'fit') {
+        applyFitScale();
+      }
+    }
+
+    function applyFitScale() {
+      const margin = Math.min(120, width * 0.1);
+      pxPerAU = Math.max(0.0005, (width - margin * 2) / TOTAL_AU);
+      cameraAU = TOTAL_AU / 2;
+      velocityAU = 0;
+    }
+
+    function setZoomMode(mode) {
+      zoomMode = mode;
+      targetAU = null;
+      velocityAU = 0;
+
+      if (mode === 'closeup') pxPerAU = 20;
+      else if (mode === 'solar') pxPerAU = 10;
+      else if (mode === 'medium') pxPerAU = 1;
+      else if (mode === 'interstellar') pxPerAU = 0.05;
+      else if (mode === 'fit') applyFitScale();
+
+      if (mode !== 'fit') {
+        cameraAU = shipAU;
+      }
+
+      // Update zoom button styles
+      const map = {
+        closeup: 'zoom-20',
+        solar: 'zoom-10',
+        medium: 'zoom-1',
+        interstellar: 'zoom-005',
+        fit: 'zoom-fit',
+      };
+      Object.entries(map).forEach(([k, id]) => {
+        const btn = document.getElementById(id);
+        if (!btn) return;
+        if (k === mode) {
+          btn.className = 'zoom-btn px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold bg-slate-300/25 text-slate-100 border border-slate-300/70 transition-all cursor-pointer';
+        } else {
+          btn.className = 'zoom-btn px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-900/75 text-slate-400 border border-slate-700/80 hover:border-slate-500 hover:text-slate-200 transition-all cursor-pointer';
+        }
+      });
+    }
+
+    // =========================================================================
+    // 5. AUTOPILOT & NAVIGATION CONTROLS
+    // =========================================================================
+    function toggleAutopilot() {
+      isPlaying = !isPlaying;
+      targetAU = null;
+      if (isPlaying) {
+        shipFacing = 1;
+        // Restart from Sun if already at Proxima Centauri
+        if (shipAU >= TOTAL_AU) {
+          shipAU = 0;
+          if (zoomMode !== 'fit') cameraAU = 0;
+        }
+      }
+      updateAutopilotUI();
+    }
+
+    function updateAutopilotUI() {
+      const btn = document.getElementById('btn-play');
+      document.getElementById('play-icon').textContent = isPlaying ? '⏸' : '▶';
+      document.getElementById('play-label').textContent = isPlaying ? 'Pause' : 'Cruise';
+      if (isPlaying) {
+        btn.className = 'px-3 py-1.5 rounded-xl bg-amber-500/25 hover:bg-amber-500/35 border border-amber-400/60 text-amber-200 font-semibold text-xs transition-all cursor-pointer flex items-center gap-1.5';
+      } else {
+        btn.className = 'px-3 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/50 text-cyan-200 font-semibold text-xs transition-all cursor-pointer flex items-center gap-1.5';
+      }
+    }
+
+    function setSpeedPreset(mult) {
+      speedMultiplier = mult;
+      const presets = [1, 1000, 100000, 1000000];
+      presets.forEach((p) => {
+        const btn = document.getElementById(`spd-${p}`);
+        if (!btn) return;
+        if (p === mult) {
+          btn.className = 'spd-btn px-2 py-1.5 rounded-lg text-[11px] font-mono font-semibold bg-amber-500/25 text-amber-200 border border-amber-400/60 transition-all cursor-pointer';
+        } else {
+          btn.className = 'spd-btn px-2 py-1.5 rounded-lg text-[11px] font-mono bg-slate-900/80 text-slate-400 border border-slate-800 hover:border-slate-600 hover:text-slate-200 transition-all cursor-pointer';
+        }
+      });
+    }
+
+    function jumpToAU(au) {
+      isPlaying = false;
+      updateAutopilotUI();
+      const clamped = Math.max(0, Math.min(TOTAL_AU, au));
+      if (clamped !== shipAU) {
+        shipFacing = clamped >= shipAU ? 1 : -1;
+      }
+      targetAU = clamped;
+      velocityAU = 0;
+    }
+
+    // =========================================================================
+    // 6. INPUT LISTENERS (WHEEL, DRAG, TOUCH, KEYS, SCRUBBER)
+    // =========================================================================
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      isPlaying = false;
+      updateAutopilotUI();
+      targetAU = null;
+
+      // Map both vertical scroll and horizontal trackpad scroll to horizontal linear travel
+      const deltaPx = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      const dAU = (deltaPx * 0.45) / pxPerAU;
+      if (Math.abs(dAU) > 1e-6) {
+        shipFacing = dAU > 0 ? 1 : -1;
+      }
+      velocityAU += dAU;
+    }, { passive: false });
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (zoomMode === 'fit') return;
+      isDragging = true;
+      lastPointerX = e.clientX;
+      targetAU = null;
+      velocityAU = 0;
+      isPlaying = false;
+      updateAutopilotUI();
+      canvas.setPointerCapture(e.pointerId);
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!isDragging || zoomMode === 'fit') return;
+      const dx = e.clientX - lastPointerX;
+      lastPointerX = e.clientX;
+      const dAU = -dx / pxPerAU;
+      if (Math.abs(dAU) > 1e-6) {
+        shipFacing = dAU > 0 ? 1 : -1;
+      }
+      shipAU = Math.max(0, Math.min(TOTAL_AU, shipAU + dAU));
+      cameraAU = shipAU;
+      velocityAU = dAU * 0.35;
+    });
+
+    canvas.addEventListener('pointerup', (e) => {
+      isDragging = false;
+      if (canvas.hasPointerCapture(e.pointerId)) {
+        canvas.releasePointerCapture(e.pointerId);
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        keysDown[e.key] = true;
+        shipFacing = e.key === 'ArrowRight' ? 1 : -1;
+        targetAU = null;
+        isPlaying = false;
+        updateAutopilotUI();
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        toggleAutopilot();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        keysDown[e.key] = false;
+      }
+    });
+
+    const scrubber = document.getElementById('linear-scrubber');
+    scrubber.addEventListener('input', (e) => {
+      isPlaying = false;
+      updateAutopilotUI();
+      targetAU = null;
+      velocityAU = 0;
+      const nextAU = Number(e.target.value);
+      if (nextAU !== shipAU) {
+        shipFacing = nextAU >= shipAU ? 1 : -1;
+      }
+      shipAU = nextAU;
+      if (zoomMode !== 'fit') {
+        cameraAU = shipAU;
+      }
+    });
+
+    // =========================================================================
+    // 7. FORMATTERS & TELEMETRY HUD
+    // =========================================================================
+    function formatLightTime(au) {
+      const sec = au * LIGHT_SEC_PER_AU;
+      if (sec < 60) return `${sec.toFixed(1)} sec`;
+      const min = sec / 60;
+      if (min < 60) return `${min.toFixed(1)} min`;
+      const hrs = min / 24 < 1 ? min / 60 : min / 60;
+      if (hrs < 24) return `${hrs.toFixed(1)} hrs`;
+      const days = hrs / 24;
+      if (days < 365.25) return `${days.toFixed(1)} days`;
+      return `${(days / 365.25).toFixed(3)} yrs`;
+    }
+
+    function formatVoyagerTime(au) {
+      const yrs = au / VOYAGER_AU_PER_YEAR;
+      if (yrs < 1) return `${Math.round(yrs * 365.25)} days`;
+      if (yrs < 1000) return `${yrs.toFixed(1)} yrs`;
+      return `${Math.round(yrs).toLocaleString()} yrs`;
+    }
+
+    function updateHUD() {
+      const displayAU = shipAU;
+      const ly = displayAU / AU_PER_LY;
+      const lightDays = (displayAU * LIGHT_SEC_PER_AU) / 86400;
+      const trillionKm = (displayAU * KM_PER_AU) / 1e12;
+      const pct = (displayAU / TOTAL_AU) * 100;
+
+      document.getElementById('hud-au').textContent =
+        displayAU < 100 ? `${displayAU.toFixed(2)} AU` : `${Math.round(displayAU).toLocaleString()} AU`;
+      document.getElementById('hud-ly').textContent = `${ly.toFixed(5)} ly`;
+      document.getElementById('hud-ld').textContent =
+        lightDays < 10
+          ? `${lightDays.toFixed(3)} ld`
+          : lightDays < 100
+          ? `${lightDays.toFixed(2)} ld`
+          : `${lightDays.toLocaleString(undefined, { maximumFractionDigits: 1 })} ld`;
+      document.getElementById('hud-km').textContent =
+        trillionKm < 0.01 ? `${(trillionKm * 1e6).toFixed(1)} M km` : `${trillionKm.toFixed(3)} T km`;
+      document.getElementById('hud-pct').textContent = `${pct.toFixed(4)}%`;
+      document.getElementById('hud-light-time').textContent = formatLightTime(displayAU);
+
+      // Update Scrubber Value & Spaceship Thumb
+      if (document.activeElement !== scrubber) {
+        scrubber.value = shipAU;
+      }
+      const scrubberShip = document.getElementById('scrubber-ship');
+      if (scrubberShip) {
+        scrubberShip.style.left = `${pct}%`;
+        scrubberShip.style.transform = `translate(-50%, -50%) scaleX(${shipFacing})`;
+      }
+
+      // Deep Interstellar Void indicator (when far from any major landmark)
+      const voidBadge = document.getElementById('void-indicator');
+      if (voidBadge) {
+        const inDeepVoid = shipAU > 2500 && shipAU < 265000 && Math.abs(shipAU - 63241) > 2500 && Math.abs(shipAU - 134385) > 2500;
+        if (inDeepVoid) {
+          voidBadge.classList.remove('hidden');
+          voidBadge.classList.add('inline-flex');
+        } else {
+          voidBadge.classList.add('hidden');
+          voidBadge.classList.remove('inline-flex');
+        }
+      }
+    }
+
+    // =========================================================================
+    // 8. CANVAS RENDERING ENGINE (60FPS)
+    // =========================================================================
+    function auToScreenX(au) {
+      return width / 2 + (au - cameraAU) * pxPerAU;
+    }
+
+    function getNiceTickStep() {
+      const minAU = 120 / pxPerAU;
+      const steps = [0.5, 1, 2, 5, 10, 20, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000];
+      for (const s of steps) {
+        if (s >= minAU) return s;
+      }
+      return 100000;
+    }
+
+    function drawSpaceship(x, centerY, facing, now, activeThrust) {
+      const shipY = centerY - 26;
+
+      // Vertical coordinate pin linking the ship down to its exact linear coordinate
+      ctx.save();
+      ctx.setLineDash([2, 3]);
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.7)';
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(x, shipY + 8);
+      ctx.lineTo(x, centerY);
+      ctx.stroke();
+      ctx.restore();
+
+      // Pin dot on the axis
+      ctx.fillStyle = '#22d3ee';
+      ctx.beginPath();
+      ctx.arc(x, centerY, 3, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Draw spaceship centered at (x, shipY)
+      ctx.save();
+      ctx.translate(x, shipY);
+      ctx.scale(facing, 1);
+
+      // Thruster plasma plume
+      const flicker = Math.sin(now * 0.045) * 0.25 + Math.cos(now * 0.08) * 0.15;
+      const baseLen = activeThrust ? (isPlaying && speedMultiplier >= 100000 ? 22 : 14) : 6;
+      const plumeLen = Math.max(4, baseLen + flicker * 6);
+
+      const plumeGrad = ctx.createLinearGradient(-12, 0, -12 - plumeLen, 0);
+      plumeGrad.addColorStop(0, activeThrust ? '#fef08a' : '#38bdf8');
+      plumeGrad.addColorStop(0.45, activeThrust ? '#38bdf8' : 'rgba(56, 189, 248, 0.5)');
+      plumeGrad.addColorStop(1, 'rgba(34, 211, 238, 0)');
+      ctx.fillStyle = plumeGrad;
+      ctx.beginPath();
+      ctx.moveTo(-11, -3.2);
+      ctx.lineTo(-12 - plumeLen, 0);
+      ctx.lineTo(-11, 3.2);
+      ctx.closePath();
+      ctx.fill();
+
+      // Engine nozzle
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(-13, -3.5, 3, 7);
+
+      // Swept top & bottom wings
+      ctx.fillStyle = '#94a3b8';
+      ctx.beginPath();
+      ctx.moveTo(-10, -4);
+      ctx.lineTo(-14, -10.5);
+      ctx.lineTo(-4, -5);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(-10, 4);
+      ctx.lineTo(-14, 10.5);
+      ctx.lineTo(-4, 5);
+      ctx.closePath();
+      ctx.fill();
+
+      // Main metallic hull
+      const hullGrad = ctx.createLinearGradient(0, -6, 0, 6);
+      hullGrad.addColorStop(0, '#f8fafc');
+      hullGrad.addColorStop(0.55, '#cbd5e1');
+      hullGrad.addColorStop(1, '#64748b');
+      ctx.fillStyle = hullGrad;
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(-11, -4.8);
+      ctx.lineTo(4, -4.5);
+      ctx.quadraticCurveTo(13, -3.5, 17, 0);
+      ctx.quadraticCurveTo(13, 3.5, 4, 4.5);
+      ctx.lineTo(-11, 4.8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Glowing cyan cockpit canopy
+      ctx.fillStyle = '#22d3ee';
+      ctx.shadowColor = 'rgba(34, 211, 238, 0.9)';
+      ctx.shadowBlur = 6;
+      ctx.beginPath();
+      ctx.ellipse(5.5, 0, 4.2, 1.9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      ctx.restore();
+
+      // Speed badge above spaceship when cruising
+      if (isPlaying) {
+        ctx.fillStyle = '#fef08a';
+        ctx.font = '600 10px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        const speedTxt =
+          speedMultiplier === 1
+            ? '⚡ 1c (REAL LIGHT SPEED)'
+            : `⚡ ${speedMultiplier.toLocaleString()}c`;
+        ctx.fillText(speedTxt, x, shipY - 16);
+      }
+    }
+
+    function render(now) {
+      ctx.clearRect(0, 0, width, height);
+
+      // Deep space subtle vertical gradient
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
+      bgGrad.addColorStop(0, '#04060c');
+      bgGrad.addColorStop(0.5, '#070b18');
+      bgGrad.addColorStop(1, '#04060c');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, width, height);
+
+      const centerY = height * 0.52;
+
+      // 1. Parallax Starfield
+      const worldPxOffset = cameraAU * pxPerAU;
+      for (const s of bgStars) {
+        let sx = (s.x - worldPxOffset * s.depth) % width;
+        if (sx < 0) sx += width;
+        const sy = s.y * height;
+        ctx.globalAlpha = s.alpha;
+        ctx.fillStyle = s.color;
+        ctx.beginPath();
+        ctx.arc(sx, sy, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      // 2. Main Linear Space Axis Line
+      const startX = Math.max(-20, auToScreenX(0));
+      const endX = Math.min(width + 20, auToScreenX(TOTAL_AU));
+
+      if (endX >= 0 && startX <= width) {
+        const lineGrad = ctx.createLinearGradient(startX, 0, endX, 0);
+        lineGrad.addColorStop(0, 'rgba(251, 191, 36, 0.7)');
+        lineGrad.addColorStop(0.5, 'rgba(34, 211, 238, 0.25)');
+        lineGrad.addColorStop(1, 'rgba(251, 113, 133, 0.85)');
+        ctx.strokeStyle = lineGrad;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(startX, centerY);
+        ctx.lineTo(endX, centerY);
+        ctx.stroke();
+      }
+
+      // 3. Dynamic Linear Ruler Ticks
+      const minVisibleAU = Math.max(0, cameraAU - (width / 2) / pxPerAU);
+      const maxVisibleAU = Math.min(TOTAL_AU, cameraAU + (width / 2) / pxPerAU);
+      const stepAU = getNiceTickStep();
+      const firstTick = Math.ceil(minVisibleAU / stepAU) * stepAU;
+
+      ctx.font = '11px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+
+      for (let au = firstTick; au <= maxVisibleAU; au += stepAU) {
+        const x = auToScreenX(au);
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x, centerY - 6);
+        ctx.lineTo(x, centerY + 6);
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.55)';
+        const label = au >= 1000 ? `${(au / 1000).toLocaleString()}k AU` : `${au} AU`;
+        ctx.fillText(label, x, centerY + 22);
+      }
+
+      // Light-Year Vertical Guidelines (1 ly, 2 ly, 3 ly, 4 ly)
+      for (let ly = 1; ly <= 4; ly++) {
+        const lyAU = ly * AU_PER_LY;
+        if (lyAU >= minVisibleAU && lyAU <= maxVisibleAU) {
+          const x = auToScreenX(lyAU);
+          ctx.save();
+          ctx.setLineDash([4, 6]);
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.35)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(x, centerY - 90);
+          ctx.lineTo(x, centerY + 75);
+          ctx.stroke();
+          ctx.restore();
+
+          ctx.fillStyle = '#fbbf24';
+          ctx.font = '600 11px "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(`${ly}.00 LIGHT-YEAR${ly > 1 ? 'S' : ''}`, x, centerY - 98);
+        }
+      }
+
+      // 4. Floating Perspective Commentary Cards (Empty Space Landmarks)
+      if (zoomMode !== 'fit') {
+        for (const note of PERSPECTIVE_NOTES) {
+          const x = auToScreenX(note.au);
+          if (x > -240 && x < width + 240) {
+            const cardW = 270;
+            const cardH = 88;
+            const cardX = x - cardW / 2;
+            const cardY = centerY + 52;
+
+            ctx.strokeStyle = 'rgba(34, 211, 238, 0.3)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(x, centerY + 6);
+            ctx.lineTo(x, cardY);
+            ctx.stroke();
+
+            ctx.fillStyle = 'rgba(10, 16, 32, 0.85)';
+            ctx.strokeStyle = 'rgba(34, 211, 238, 0.25)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.roundRect(cardX, cardY, cardW, cardH, 12);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#22d3ee';
+            ctx.font = '600 12px "Space Grotesk", sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText(note.title, cardX + 12, cardY + 20);
+
+            ctx.fillStyle = '#cbd5e1';
+            ctx.font = '11px "Inter", sans-serif';
+            wrapCanvasText(ctx, note.text, cardX + 12, cardY + 38, cardW - 24, 15);
+          }
+        }
+      }
+
+      // 5. Celestial Bodies & Exact Linear Markers
+      let lastLabelXTop = -999;
+      let lastLabelXBottom = -999;
+
+      for (const obj of CELESTIAL_OBJECTS) {
+        const x = auToScreenX(obj.au);
+        if (x < -80 || x > width + 80) continue;
+
+        // In "Fit All" mode, skip inner solar system clutter except Sun & Proxima
+        if (zoomMode === 'fit' && obj.au > 0 && obj.au < 60000) continue;
+
+        if (obj.isBoundary) {
+          ctx.save();
+          ctx.setLineDash([3, 4]);
+          ctx.strokeStyle = obj.glow;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(x, centerY - 46);
+          ctx.lineTo(x, centerY + 46);
+          ctx.stroke();
+          ctx.restore();
+        } else {
+          const pulse = obj.isProxima ? 1 + Math.sin(now * 0.004) * 0.12 : 1;
+          const r = obj.r * pulse;
+
+          const glowGrad = ctx.createRadialGradient(x, centerY, r * 0.2, x, centerY, r * 3.2);
+          glowGrad.addColorStop(0, obj.glow);
+          glowGrad.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = glowGrad;
+          ctx.beginPath();
+          ctx.arc(x, centerY, r * 3.2, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = obj.color;
+          ctx.beginPath();
+          ctx.arc(x, centerY, r, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (obj.hasRings) {
+            ctx.strokeStyle = 'rgba(253, 224, 71, 0.75)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.ellipse(x, centerY, r * 2.1, r * 0.65, -0.3, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          if (obj.hasTiltedRing) {
+            ctx.strokeStyle = 'rgba(103, 232, 249, 0.55)';
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            ctx.ellipse(x, centerY, r * 1.65, r * 0.45, Math.PI * 0.46, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          if (obj.isProxima) {
+            // Proxima b tiny orbiting dot
+            const orbitX = x + Math.cos(now * 0.002) * 22;
+            const orbitY = centerY + Math.sin(now * 0.002) * 8;
+            ctx.fillStyle = '#38bdf8';
+            ctx.beginPath();
+            ctx.arc(orbitX, orbitY, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Draw crisp callout label with smart staggering
+        const isTop = obj.tier % 2 === 1;
+        const canDrawTop = x - lastLabelXTop > 68;
+        const canDrawBottom = x - lastLabelXBottom > 68;
+
+        if (isTop && canDrawTop) {
+          drawCallout(x, centerY, -54, obj.name, obj.sub, obj.color);
+          lastLabelXTop = x;
+        } else if (!isTop && canDrawBottom) {
+          drawCallout(x, centerY, 58, obj.name, obj.sub, obj.color);
+          lastLabelXBottom = x;
+        } else if (obj.tier === 1) {
+          drawCallout(x, centerY, -88, obj.name, obj.sub, obj.color);
+          lastLabelXTop = x;
+        }
+      }
+
+      // 6. Special Magnifying Callout in "Fit All 4.24 ly" Mode
+      if (zoomMode === 'fit') {
+        const sunX = auToScreenX(0);
+        const boxW = Math.min(310, width - 40);
+        const boxH = 104;
+        const boxX = Math.max(20, sunX);
+        const boxY = centerY + 48;
+
+        ctx.strokeStyle = '#22d3ee';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(sunX, centerY + 18);
+        ctx.lineTo(sunX + 20, boxY);
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(8, 14, 28, 0.92)';
+        ctx.strokeStyle = 'rgba(34, 211, 238, 0.55)';
+        ctx.beginPath();
+        ctx.roundRect(boxX, boxY, boxW, boxH, 12);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#22d3ee';
+        ctx.font = '700 12px "Space Grotesk", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('🔍 Magnified: Our Entire Solar System', boxX + 14, boxY + 22);
+
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = '11px "Inter", sans-serif';
+        wrapCanvasText(
+          ctx,
+          'On this true linear screen, the Sun, Earth, Neptune (30 AU), and Voyager 1 (168 AU) ALL fit inside less than 1 single pixel on the far left edge!',
+          boxX + 14,
+          boxY + 42,
+          boxW - 28,
+          16
+        );
+      }
+
+      // 7. Custom Spaceship Position Marker
+      const shipX = auToScreenX(shipAU);
+      const isMoving =
+        isPlaying ||
+        Math.abs(velocityAU) > 0.001 ||
+        targetAU !== null ||
+        keysDown.ArrowRight ||
+        keysDown.ArrowLeft;
+      drawSpaceship(shipX, centerY, shipFacing, now, isMoving);
+    }
+
+    function drawCallout(x, centerY, offsetY, title, sub, color) {
+      const targetY = centerY + offsetY;
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x, centerY + (offsetY > 0 ? 10 : -10));
+      ctx.lineTo(x, targetY + (offsetY > 0 ? -16 : 16));
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = color;
+      ctx.font = '600 12px "Space Grotesk", sans-serif';
+      ctx.fillText(title, x, targetY);
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '10px "JetBrains Mono", monospace';
+      ctx.fillText(sub, x, targetY + 13);
+    }
+
+    function wrapCanvasText(context, text, x, y, maxWidth, lineHeight) {
+      const words = text.split(' ');
+      let line = '';
+      for (let n = 0; n < words.length; n++) {
+        const testLine = line + words[n] + ' ';
+        const metrics = context.measureText(testLine);
+        if (metrics.width > maxWidth && n > 0) {
+          context.fillText(line, x, y);
+          line = words[n] + ' ';
+          y += lineHeight;
+        } else {
+          line = testLine;
+        }
+      }
+      context.fillText(line, x, y);
+    }
+
+    // =========================================================================
+    // 9. MAIN 60FPS ANIMATION LOOP
+    // =========================================================================
+    let lastTime = performance.now();
+
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      // Keyboard arrow navigation
+      if (keysDown.ArrowRight) velocityAU += (22 / pxPerAU);
+      if (keysDown.ArrowLeft) velocityAU -= (22 / pxPerAU);
+
+      // Autopilot cruise
+      if (isPlaying) {
+        const dAU = LIGHT_AU_PER_SEC * speedMultiplier * dt;
+        shipFacing = 1;
+        shipAU += dAU;
+        if (shipAU >= TOTAL_AU) {
+          shipAU = TOTAL_AU;
+          isPlaying = false;
+          updateAutopilotUI();
+        }
+      } else if (targetAU !== null) {
+        // Smooth jump interpolation
+        const diff = targetAU - shipAU;
+        if (Math.abs(diff) < Math.max(0.01, 0.5 / pxPerAU)) {
+          shipAU = targetAU;
+          targetAU = null;
+        } else {
+          shipAU += diff * 0.12;
+        }
+      } else if (!isDragging) {
+        // Smooth inertia decay
+        shipAU += velocityAU;
+        velocityAU *= 0.88;
+        if (Math.abs(velocityAU) < 0.0001) velocityAU = 0;
+      }
+
+      // Clamp strictly within [0, TOTAL_AU]
+      if (shipAU < 0) {
+        shipAU = 0;
+        velocityAU = 0;
+      } else if (shipAU > TOTAL_AU) {
+        shipAU = TOTAL_AU;
+        velocityAU = 0;
+      }
+
+      // Follow spaceship with camera unless in Fit All mode
+      if (zoomMode !== 'fit') {
+        cameraAU = shipAU;
+      }
+
+      updateHUD();
+      render(now);
+      requestAnimationFrame(loop);
+    }
+
+    // =========================================================================
+    // 10. MINIMAP CONNECTING LINES (QUICK-JUMP BUTTONS -> LINEAR SCRUBBER)
+    // =========================================================================
+    let hoveredJumpAU = null;
+
+    function updateMinimapLinks() {
+      const dock = document.getElementById('bottom-dock-card');
+      const svg = document.getElementById('minimap-links-svg');
+      const track = document.getElementById('scrubber-track-wrap');
+      const pillsRow = document.getElementById('jump-pills-row');
+      if (!dock || !svg || !track || !pillsRow) return;
+
+      const dockRect = dock.getBoundingClientRect();
+      const trackRect = track.getBoundingClientRect();
+      const rowRect = pillsRow.getBoundingClientRect();
+      const pills = pillsRow.querySelectorAll('.jump-pill');
+
+      const trackLeft = trackRect.left - dockRect.left;
+      const trackWidth = trackRect.width;
+      const trackY = trackRect.top - dockRect.top + trackRect.height / 2;
+
+      let markup = '';
+
+      pills.forEach((btn) => {
+        const btnRect = btn.getBoundingClientRect();
+        // Skip pills scrolled outside the visible pill container
+        if (btnRect.right < rowRect.left + 4 || btnRect.left > rowRect.right - 4) return;
+
+        const au = Number(btn.dataset.jumpAu);
+        const color = btn.dataset.linkColor || '#38bdf8';
+        const isHovered = hoveredJumpAU === au;
+
+        const startX = btnRect.left - dockRect.left + btnRect.width / 2;
+        const startY = btnRect.bottom - dockRect.top;
+
+        const pct = Math.max(0, Math.min(1, au / TOTAL_AU));
+        const endX = trackLeft + pct * trackWidth;
+        const endY = trackY;
+
+        const midY = startY + (endY - startY) * 0.52;
+        const opacity = hoveredJumpAU === null ? 0.36 : isHovered ? 0.95 : 0.14;
+        const strokeW = isHovered ? 1.8 : 1.1;
+
+        markup += `
+          <path
+            d="M ${startX.toFixed(1)} ${startY.toFixed(1)} C ${startX.toFixed(1)} ${midY.toFixed(1)}, ${endX.toFixed(1)} ${midY.toFixed(1)}, ${endX.toFixed(1)} ${endY.toFixed(1)}"
+            fill="none"
+            stroke="${color}"
+            stroke-width="${strokeW}"
+            stroke-opacity="${opacity}"
+            stroke-dasharray="${isHovered ? 'none' : '3 3'}"
+          />
+          <circle cx="${endX.toFixed(1)}" cy="${endY.toFixed(1)}" r="${isHovered ? 3.2 : 2}" fill="${color}" fill-opacity="${Math.min(1, opacity + 0.35)}" />
+        `;
+      });
+
+      svg.innerHTML = markup;
+    }
+
+    function bindMinimapLinkEvents() {
+      const pillsRow = document.getElementById('jump-pills-row');
+      if (!pillsRow) return;
+      pillsRow.addEventListener('scroll', updateMinimapLinks, { passive: true });
+      pillsRow.querySelectorAll('.jump-pill').forEach((btn) => {
+        btn.addEventListener('mouseenter', () => {
+          hoveredJumpAU = Number(btn.dataset.jumpAu);
+          updateMinimapLinks();
+        });
+        btn.addEventListener('mouseleave', () => {
+          hoveredJumpAU = null;
+          updateMinimapLinks();
+        });
+      });
+    }
+
+    // =========================================================================
+    // 11. INITIALIZATION
+    // =========================================================================
+    window.addEventListener('resize', () => {
+      resizeCanvas();
+      updateMinimapLinks();
+    });
+
+    window.onload = function () {
+      initStars();
+      resizeCanvas();
+      setZoomMode('solar');
+      setSpeedPreset(100000);
+      bindMinimapLinkEvents();
+      updateMinimapLinks();
+      requestAnimationFrame(loop);
+    };
+  </script>
+</body>
+</html>
